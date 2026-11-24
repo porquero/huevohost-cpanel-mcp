@@ -2,6 +2,8 @@
 
 Servidor MCP local por **stdio** para ejecutar acciones permitidas sobre una cuenta cPanel con token de UAPI. Está pensado para conectarse desde Claude Desktop u otro cliente MCP.
 
+[Ver tutorial en Youtube](https://www.youtube.com/watch?v=MmKm-Y-EuO0)
+
 Incluye:
 
 - Lectura de dominios.
