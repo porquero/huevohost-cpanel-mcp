@@ -286,7 +286,9 @@ async def test_destination_traversal_is_rejected(downloads: Path) -> None:
 
 async def test_content_must_match_extension(downloads: Path) -> None:
     fake = downloads / "falso.jpg"
-    fake.write_bytes(b"<?php system($_GET['c']); ?>")
+    # Contenido inofensivo a propósito: una web shell de ejemplo hace que
+    # Windows Defender bloquee la lectura del archivo (Trojan:PHP/Chopper).
+    fake.write_bytes(b"<html>esto no es una imagen</html>")
     png = downloads / "real.png"
     png.write_bytes(PNG)
     client = site_client()

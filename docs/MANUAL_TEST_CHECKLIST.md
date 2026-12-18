@@ -81,6 +81,12 @@ Después, creación y limpieza automática de un subdominio temporal:
 
 Comprobaciones adicionales:
 
+- [ ] `create_file` en una carpeta que no existe falla con un error que menciona `create_directory`.
+- [ ] `create_directory` con `sitio/prueba/a/b` crea las cuatro carpetas (verifícalo en cPanel), devuelve `created: true` y `verified: true`, y después `create_file` dentro de `sitio/prueba/a/b` funciona.
+- [ ] Repetir `create_directory` sobre la misma ruta devuelve `existed: true` y no cambia nada.
+- [ ] `create_directory` rechaza `public_html`, `../x`, `.git` y una ruta que pasa por un archivo.
+- [ ] Mueve `sitio/prueba` a la papelera con `delete_file` al terminar.
+
 - [ ] Usar un dominio ajeno devuelve «no pertenece a esta cuenta».
 - [ ] Usar una etiqueta existente devuelve «ya existe» sin modificar nada.
 - [ ] Usar `www`, `mail` o `cpanel` como etiqueta se rechaza antes de contactar cPanel.

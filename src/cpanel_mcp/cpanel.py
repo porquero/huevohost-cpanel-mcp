@@ -652,6 +652,84 @@ class CPanelClient:
             )
         return home.rstrip("/")
 
+    def _api2_envelope(
+        self,
+        response: httpx.Response,
+        *,
+        rejected: str,
+        doing: str,
+    ) -> dict[str, Any]:
+        """Valida el HTTP de una llamada API 2 y devuelve ``cpanelresult``."""
+
+        if response.status_code == 401:
+            raise CPanelAuthError(
+                "Token inválido o no aceptado por cPanel (HTTP 401). "
+                "Revisa CPANEL_USER y CPANEL_TOKEN."
+            )
+        if response.status_code == 403:
+            raise CPanelPermissionError(
+                f"cPanel rechazó {rejected} (HTTP 403). El token puede no "
+                "tener permiso sobre Fileman (API 2)."
+            )
+        if not 200 <= response.status_code < 300:
+            raise CPanelProtocolError(
+                f"cPanel respondió HTTP {response.status_code} al {doing}."
+            )
+        parsed = self._try_parse(response)
+        result = parsed.get("cpanelresult") if parsed else None
+        if not isinstance(result, dict):
+            raise CPanelProtocolError(
+                f"cPanel devolvió una respuesta inesperada al {doing}."
+            )
+        return result
+
+    async def make_directory(
+        self,
+        parent: str,
+        name: str,
+        *,
+        permissions: str = "0755",
+    ) -> None:
+        """Crea un directorio (API 2 ``Fileman::mkdir``).
+
+        ``parent`` debe ser una ruta **absoluta** dentro del directorio
+        personal; ``name`` es un único componente.
+        """
+
+        response = await self._send(
+            "POST",
+            f"{self._settings.base_url}/json-api/cpanel",
+            data={
+                "cpanel_jsonapi_user": self._settings.user,
+                "cpanel_jsonapi_apiversion": 2,
+                "cpanel_jsonapi_module": "Fileman",
+                "cpanel_jsonapi_func": "mkdir",
+                "path": parent,
+                "name": name,
+                "permissions": permissions,
+            },
+        )
+        result = self._api2_envelope(
+            response,
+            rejected="la creación del directorio",
+            doing="crear el directorio",
+        )
+        entries = result.get("data")
+        first = entries[0] if isinstance(entries, list) and entries else None
+        reason = result.get("error")
+        if reason is None and isinstance(first, dict):
+            reason = first.get("reason") or first.get("err")
+        failed = (
+            bool(reason)
+            or not isinstance(first, dict)
+            or first.get("result") in {0, "0", False}
+        )
+        if failed:
+            raise FileOperationError(
+                f"cPanel no pudo crear el directorio '{name}': "
+                f"{reason or 'sin detalle del servidor'}"
+            )
+
     async def extract_archive(
         self,
         source: str,
@@ -680,26 +758,9 @@ class CPanelClient:
             },
             timeout=timeout,
         )
-        if response.status_code == 401:
-            raise CPanelAuthError(
-                "Token inválido o no aceptado por cPanel (HTTP 401). "
-                "Revisa CPANEL_USER y CPANEL_TOKEN."
-            )
-        if response.status_code == 403:
-            raise CPanelPermissionError(
-                "cPanel rechazó la extracción (HTTP 403). El token puede no "
-                "tener permiso sobre Fileman (API 2)."
-            )
-        if not 200 <= response.status_code < 300:
-            raise CPanelProtocolError(
-                f"cPanel respondió HTTP {response.status_code} al extraer."
-            )
-        parsed = self._try_parse(response)
-        result = parsed.get("cpanelresult") if parsed else None
-        if not isinstance(result, dict):
-            raise CPanelProtocolError(
-                "cPanel devolvió una respuesta inesperada al extraer el archivo."
-            )
+        result = self._api2_envelope(
+            response, rejected="la extracción", doing="extraer el archivo"
+        )
         entries = result.get("data")
         first = entries[0] if isinstance(entries, list) and entries else None
         failed = (

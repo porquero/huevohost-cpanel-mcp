@@ -440,7 +440,13 @@ class FileOperations:
         path: str,
     ) -> tuple[str, str, dict[str, Any] | None]:
         parent, name = _parent_and_name(path)
-        await self._ensure_safe_path(parent, must_exist=True, expect_dir=True)
+        try:
+            await self._ensure_safe_path(parent, must_exist=True, expect_dir=True)
+        except RemoteFileNotFoundError as exc:
+            raise RemoteFileNotFoundError(
+                f"{exc} Créala antes con create_directory (crea también las "
+                "carpetas intermedias) y vuelve a intentarlo."
+            ) from None
         existing = await self._inspect(path)
         if existing is not None:
             entry_type = existing.get("type")
@@ -470,6 +476,73 @@ class FileOperations:
         if info is None or info.get("type") != "file":
             return False
         return _as_int(info.get("size")) == expected_size
+
+    async def create_directory(self, path: str) -> dict[str, Any]:
+        """Crea un directorio dentro de /public_html, con sus carpetas intermedias.
+
+        Es idempotente: si el directorio ya existe no hace nada. Comprueba cada
+        componente existente y rechaza enlaces simbólicos y archivos.
+        """
+
+        normalized = normalize_public_path(path, allow_root=False)
+        parts = normalized.split("/")
+        if any(part.lower() in _SENSITIVE_DIRECTORIES for part in parts[1:]):
+            raise FileTypeNotAllowedError(
+                "Por seguridad no se crean directorios de control de versiones "
+                "o de claves (.git, .svn, .hg, .ssh)."
+            )
+        for part in parts[1:]:
+            if part.endswith(".") or ":" in part:
+                raise FileTypeNotAllowedError(
+                    f"El nombre '{part}' no puede terminar en punto ni contener ':'."
+                )
+
+        created: list[str] = []
+        home: str | None = None
+        for index in range(2, len(parts) + 1):
+            current = "/".join(parts[:index])
+            info = await self._inspect(current)
+            if info is not None:
+                entry_type = info.get("type")
+                if entry_type == "symlink":
+                    raise SymlinkError(
+                        f"'{display_path(current)}' es un enlace simbólico. Por "
+                        "seguridad, MCP no sigue ni modifica enlaces simbólicos."
+                    )
+                if entry_type != "dir":
+                    raise FileAlreadyExistsError(
+                        f"'{display_path(current)}' ya existe y es un archivo, no "
+                        "un directorio. No se modificó nada."
+                    )
+                continue
+            if home is None:
+                home = await self.client.get_home_directory()
+            parent = "/".join(parts[: index - 1])
+            await self.client.make_directory(f"{home}/{parent}", parts[index - 1])
+            created.append(current)
+
+        final = await self._inspect(normalized)
+        verified = final is not None and final.get("type") == "dir"
+        result: dict[str, Any] = {
+            "path": normalized,
+            "path_display": display_path(normalized),
+            "created": bool(created),
+            "existed": not created,
+            "created_directories": [display_path(item) for item in created],
+            "verified": verified,
+            "message": (
+                f"Directorio creado: {display_path(normalized)}."
+                if created
+                else f"El directorio {display_path(normalized)} ya existía; no se "
+                "modificó nada."
+            ),
+        }
+        if not verified:
+            result["warning"] = (
+                "cPanel aceptó la creación, pero la verificación inmediata no "
+                "encuentra el directorio. Revisa cPanel."
+            )
+        return result
 
     async def list_files(
         self,

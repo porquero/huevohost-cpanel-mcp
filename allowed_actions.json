@@ -74,6 +74,12 @@
       "description": "Descarga el contenido de un archivo de texto dentro de /public_html (HTML, CSS, JS, JSON, texto). No descarga binarios ni archivos con credenciales. Respeta MCP_FILE_MAX_BYTES."
     },
     {
+      "name": "create_directory",
+      "level": "escritura_reversible",
+      "enabled": true,
+      "description": "Crea un directorio dentro de /public_html, incluidas las carpetas intermedias que falten (por ejemplo img/iconos). create_file, upload_file y upload_local_file NO crean carpetas, así que úsala antes de subir archivos a una carpeta nueva. Las rutas relativas se interpretan desde /public_html. Es idempotente: si el directorio ya existe no hace nada. Rechaza rutas fuera de /public_html, '..', enlaces simbólicos, archivos en el camino y directorios de control de versiones o claves (.git, .svn, .hg, .ssh). No existe borrado de carpetas por MCP: delete_file las mueve a la papelera."
+    },
+    {
       "name": "create_file",
       "level": "escritura_reversible",
       "enabled": true,

@@ -201,6 +201,16 @@ Lista archivos y directorios. Devuelve nombre, ruta relativa, tipo, tamaño, fec
 
 Descarga el contenido de un archivo de texto (HTML, CSS, JS, JSON, TXT, XML, PHP fuente, etc.). Rechaza binarios, archivos que superen `MCP_FILE_MAX_BYTES` y nombres sensibles como `.env`, `.htaccess`, `wp-config.php`, `.htpasswd`, claves privadas y rutas dentro de `.git`, `.svn`, `.hg` o `.ssh`. El contenido no se escribe en la auditoría.
 
+### `create_directory(path)`
+
+Crea un directorio dentro de `/public_html`, **incluidas las carpetas intermedias** que falten (por ejemplo `sitio/assets/js/motor`). `create_file`, `upload_file` y `upload_local_file` no crean carpetas: si la de destino no existe, devuelven un error que remite a esta herramienta.
+
+- Acepta las mismas formas de ruta que el resto (`sitio/img`, `/public_html/sitio/img`).
+- Es **idempotente**: si el directorio ya existe, no hace nada y lo indica (`existed: true`).
+- Comprueba cada componente existente: rechaza enlaces simbólicos y archivos en el camino, `..`, rutas fuera de `public_html`, `.git`, `.svn`, `.hg`, `.ssh` y nombres que terminen en punto o contengan `:`.
+- Los permisos son siempre `0755`. Devuelve `created_directories`, `verified` y, si algo falla a mitad de camino, el error de cPanel (las carpetas ya creadas se conservan; no hay borrado de carpetas por MCP: `delete_file` las mueve a la papelera).
+- Internamente usa `Fileman::mkdir` de la API 2 de cPanel, porque la UAPI no tiene una función equivalente.
+
 ### `create_file(path, content="", overwrite=false)`
 
 Crea un archivo de texto. Si ya existe y `overwrite=false`, falla sin modificar nada. Si `overwrite=true`, primero mueve el original a la papelera de cPanel y después escribe el nuevo contenido. Bloquea extensiones ejecutables o de configuración (`.phtml`, `.phar`, `.cgi`, `.pl`, `.py`, `.sh`, `.htaccess`, `.user.ini`, `php.ini`, etc.), las dobles extensiones como `enviar.php.txt`, y los `.php` salvo con `allow_php=true` (ver «Archivos PHP»). Tampoco escribe dentro de `.git`, `.svn`, `.hg` o `.ssh`.
@@ -338,6 +348,7 @@ Si `add_pop` agota los 30 segundos después de enviar la petición, cPanel podr�
 No hace falta la Fase 2 para publicar una landing estática. Se hace combinando herramientas que ya existen:
 
 1. **Subdominio:** `create_subdomain` (el directorio por defecto es `public_html/<subdominio>`).
+   **Subcarpetas:** si la landing usa carpetas (`img/`, `css/`, `js/`), créalas antes con `create_directory`; las herramientas de archivos no las crean.
 2. **Contenido de texto** (HTML, CSS, JS, JSON): `create_file` o `upload_file` con `content`.
 3. **Imágenes, fuentes y PDF:** el usuario copia los archivos a la carpeta `archivos/` y Claude los sube con `upload_local_file` (jpg, png, webp, gif, ico, pdf, woff, woff2, ttf, otf).
 4. **Comprobar:** `list_files` y abrir la URL del subdominio (en un subdominio nuevo el HTTPS puede tardar unos minutos por AutoSSL).
